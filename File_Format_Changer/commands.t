@@ -1,0 +1,1 @@
+uv --init -> created structure for project, created pyproject.toml similar to node init -y
