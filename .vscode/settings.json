@@ -1,0 +1,4 @@
+{
+    "python.defaultInterpreterPath": "${workspaceFolder}/File_Format_Changer/.venv/bin/python",
+    "python.analysis.extraPaths": ["${workspaceFolder}/File_Format_Changer/src"]
+}
