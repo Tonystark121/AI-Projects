@@ -1,7 +1,13 @@
 from fastapi import FastAPI
-from pydantic import Field
-
+from api import user, files, jobs
 app = FastAPI(title="File Format Changer")
+
+
+app.include_router( user.router, prefix="/users",  tags=["Users"])
+
+app.include_router( files.router, prefix="/files",  tags=["Files"])
+
+app.include_router( jobs.router, prefix="/api/v1/jobs",  tags=["Jobs"])
 
 @app.get("/")
 def home_page():
@@ -20,10 +26,10 @@ def health_page():
         "statusCode": 200
     }
 
-@app.get("/api/v1/info")
+@app.get("/about")
 def info_page():
     return {
-        "message": "welcome to Information Page of File Format Changer, this describes what this app does",
-        "status": 'OK',
-        "statusCode": 200
+        "name": "File Format Changer",
+        "version": "0.1.0",
+        "description": "An API for managing file conversions"
     }

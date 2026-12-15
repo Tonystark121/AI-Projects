@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from file_format_changer.main import app
+from main import app
 
 client = TestClient(app)
 
@@ -21,4 +21,6 @@ def test_info_page():
     response = client.get("/api/v1/info")
 
     assert response.status_code == 200
-    assert response.json()["status"] == "OK"
+    assert response.json()["name"] == "File Format Changer"
+    assert response.json()["version"] == "0.1.0"
+    assert response.json()["description"] == "An API for managing file conversions"
