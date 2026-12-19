@@ -4,8 +4,14 @@ import uuid
 from datetime import datetime, timezone
 from services.job_state import JobStatus, validate_transition, check_conversion_allowed, CONVERSION_MAP
 from config.supported_format import JOBS_DETAILS, SUPPORTED_FORMATS
+from threading import Lock
+from copy import deepcopy
 
 class JobRepository:
+
+    lock = Lock()
+
+    @staticmethod
     def get_saved_job(
         status: str = None, source_format: str = None, search: str = None, limit: int = 10, offset: int = 0, sort: str = "created_at_desc"
     ):
@@ -74,6 +80,7 @@ class JobRepository:
             "offset": offset
         }
 
+    @staticmethod
     def create_job_handler(input_file: FileInputFormat):
 
         if input_file.source_format == input_file.target_format:
@@ -82,7 +89,7 @@ class JobRepository:
                 detail="Source and target formats cannot be identical."
             )
         
-        if not check_conversion_allowed(source_format=input_file.target_format, target_foramt=input_file.target_format):
+        if not check_conversion_allowed(source_format=input_file.source_format, target_foramt=input_file.target_format):
             raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Conversion not allowed"
@@ -107,94 +114,105 @@ class JobRepository:
         JOBS_DETAILS.append(job_details)
         return {
             "message": "Job created successfully",
-            "job" : job_details
+            "job" : deepcopy(job_details)
         }
 
-
+    @staticmethod
     def update_job_status_handler(job_id = str, file_status = FileStatus):
-        job = next(
-                (job for job in JOBS_DETAILS if job["job_id"] == job_id.strip()),
-                None
-            )
         
-        if job is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Invalid job ID"
-            )
-        
-        current_status = job["status"]
-        new_status = file_status.status.value
-        
-            # don't allow conversion when status is not pending
-        if current_status != JobStatus.PENDING :
-            raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="status conversion allowed only when "
+        with JobRepository.lock:
+            
+            job = next(
+                    (job for job in JOBS_DETAILS if job["job_id"] == job_id.strip()),
+                    None
                 )
-        
-            # Validate status transition
-        if not validate_transition(
-            current_state=current_status,
-            new_state=new_status
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Status transition not allowed"
-            )
-        
-            # Update job details
-        job["status"] = new_status
-        job["updated_at"] = datetime.now(timezone.utc).isoformat()
-        
-        return {
-            "message": "Status updated successfully",
-            "job": job
-        }
+          
+            if job is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Invalid job ID"
+                )
+            
+            current_status = job["status"]
+            new_status = file_status.status.value
+            
+                # don't allow conversion when status is not pending
+            if current_status != JobStatus.PENDING :
+                raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="status conversion allowed only when "
+                    )
+            
+                # Validate status transition
+            if not validate_transition(
+                current_state=current_status,
+                new_state=new_status
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Status transition not allowed"
+                )
+            
+                # Update job details
+            job["status"] = new_status
+            job["updated_at"] = datetime.now(timezone.utc).isoformat()
+            
+            return {
+                "message": "Status updated successfully",
+                "job": job
+            }
 
+    @staticmethod
     def update_job_handler(job_id: str, input_file: FileUpdateFormat):
 
-        job = next( (job for job in JOBS_DETAILS if job["job_id"] == job_id.strip()), None )
+        with JobRepository.lock:
 
-        if job is None:
+            job = next( (job for job in JOBS_DETAILS if job["job_id"] == job_id.strip()), None )
+
+            if job is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Invalid job ID"
+                )
+
+            if input_file.target_format == job["source_format"] or input_file.source_format == job["target_format"]:
+                raise HTTPException(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Source foramt and target format can't be same"
+                        )
+
+            # update the matched job value only if value is not None
+            new_details = input_file.model_dump()
+            for detail, value in new_details.items():
+                if value is not None:
+                    job[detail] = value
+
+            job["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+            return {
+                "message": "Job updated successfully",
+                "job": job
+            }
+
+    @staticmethod
+    def delete_job_handler(job_id: str):
+
+        with JobRepository.lock:
+
+            for job in JOBS_DETAILS:
+                if job["job_id"] == job_id.strip():
+                    JOBS_DETAILS.remove(job)
+                    return {
+                        "message": "Deleted job successfully.",
+                        "jobs": JOBS_DETAILS
+                    }
+
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Invalid job ID"
             )
 
-        if input_file.target_format == job["source_format"] or input_file.source_format == job["target_format"]:
-            raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="Source foramt and target format can't be same"
-                    )
-
-        # update the matched job value only if value is not None
-        new_details = input_file.model_dump()
-        for detail, value in new_details:
-            if value is not None:
-                job[detail] = value
-
-        job["updated_at"] = datetime.now(timezone.utc).isoformat()
-
-        return {
-            "message": "Job updated successfully",
-            "job": job
-        }
-
-    def delete_job_handler(job_id: str):
-        for job in JOBS_DETAILS:
-            if job["job_id"] == job_id.strip():
-                JOBS_DETAILS.remove(job)
-                return {
-                    "message": "Deleted job successfully.",
-                    "jobs": JOBS_DETAILS
-                }
-
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Invalid job ID"
-        )
-
+    @staticmethod
     def get_job_handler(job_id: str):
         for job in JOBS_DETAILS:
             if job["job_id"] == job_id.strip():
@@ -205,12 +223,12 @@ class JobRepository:
             detail="Invalid job ID"
         )
 
-
-def get_format_handler(source_format = str):
-    if source_format not in SUPPORTED_FORMATS:
-        raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="invalid source format"
-            )
-    return CONVERSION_MAP[source_format]
+    @staticmethod
+    def get_format_handler(source_format = str):
+        if source_format not in SUPPORTED_FORMATS:
+            raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="invalid source format"
+                )
+        return CONVERSION_MAP[source_format]
     
