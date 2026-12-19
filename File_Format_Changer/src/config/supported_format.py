@@ -14,11 +14,14 @@ SUPPORTED_FORMATS = {
 # Temporary storage of jobs, will connect to db in later stages
 JOBS_DETAILS = [
     {
-        "job_id": "550e8400e29b41d4a716446655440000",
-        "filename": "annual_report.pdf",
-        "source_format": "pdf",
-        "target_format": "docx",
-        "status": "pending"
+        "job_id": "J001",
+        "file_name": "employee_data.xlsx",
+        "source_format": "xlsx",
+        "target_format": "csv",
+        "status": "pending",
+        "created_at": "2026-12-19T10:24:30+00:00",
+        "updated_at": "2026-12-19T10:25:45+00:00",
+        "error_message": None
     }
 ]
 
